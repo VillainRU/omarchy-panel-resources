@@ -23,21 +23,19 @@ Panel {
     metrics: [],
     dependencies: []
   })
-  readonly property var snapshot: service && service.snapshot ? service.snapshot : emptySnapshot
+  readonly property var snapshot: opened && service ? service.snapshot : emptySnapshot
   property string activeTab: "system"
   property var enabledMetrics: ({})
   property int enabledRevision: 0
 
-  readonly property var metrics: snapshot.metrics || []
-  readonly property var dependencies: snapshot.dependencies || []
+  readonly property var metrics: activeTab === "system" ? snapshot.metrics : emptySnapshot.metrics
+  readonly property var dependencies: activeTab === "dependencies" && snapshot.dependencies
+    ? snapshot.dependencies : emptySnapshot.dependencies
   readonly property string language: Model.normalizeLanguage(snapshot.language)
   readonly property string errorText: service && service.errorKey
     ? textFor(service.errorKey) : ""
   readonly property var systemMetrics: service ? service.systemModel : null
   readonly property var gpuMetrics: service ? service.gpuModel : null
-  readonly property var visibleBarMetrics: Model.visibleMetrics(metrics, enabledMetrics)
-  readonly property string gpuToolDisplayName: snapshot.gpuTool === "amdgpu_top" ? "amdgpu_top"
-    : snapshot.gpuTool === "nvtop" ? "nvtop" : textFor("gpuMonitor")
 
   function textFor(key) { return Model.textFor(language, key) }
 

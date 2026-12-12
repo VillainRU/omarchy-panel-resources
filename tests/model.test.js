@@ -116,7 +116,6 @@ for (const metric of hostile.metrics) {
 assert.deepEqual(Model.safeSnapshot("x".repeat(8193)).metrics, [])
 assert.deepEqual(Model.normalizeEnabled({ "cpu.load": true, "evil.metric": true }), { "cpu.load": true })
 
-console.log("Model tests passed")
 
 for (const raw of ['not-json', '[]', '{}', '{"version":2,"metrics":[]}']) {
   assert.equal(Model.safeSnapshot(raw).valid, false)
@@ -149,3 +148,24 @@ assert.equal(writes, 0)
 Model.syncMetricModel(list, updated.metrics)
 assert.equal(inserts, snapshot.metrics.length)
 assert.equal(writes, 2)
+
+// A missing reading stays unavailable without a new row on every sample.
+assert.equal(Model.mergeSnapshot(updated, delta), updated)
+assert.equal(updated.metrics[1], snapshot.metrics[1])
+assert.equal(snapshot.metrics[0].value, '8%')
+const detailOnly = { ...delta, metrics: [{ ...delta.metrics[0], detail: 'new detail' }] }
+const detailChanged = Model.mergeSnapshot(updated, detailOnly)
+assert.notEqual(detailChanged, updated)
+assert.equal(detailChanged.metrics[0].detail, 'new detail')
+assert.equal(updated.metrics[0].detail, 'current')
+const extra = { ...delta, metrics: [{ id: 'memory.ram', kind: 'system', label: 'RAM',
+  shortLabel: 'RAM', value: '38%', detail: 'RAM in use' }], sampled: ['memory.ram'] }
+const extended = Model.mergeSnapshot(updated, extra)
+assert.equal(extended.metrics.length, updated.metrics.length + 1)
+assert.equal(Model.mergeSnapshot(extended, extra), extended)
+const languageChanged = Model.mergeSnapshot(updated, { ...delta, language: 'en' })
+assert.equal(languageChanged.language, 'en')
+assert.equal(languageChanged.metrics, updated.metrics)
+assert.deepEqual(Model.mergeSnapshot(updated, { ...delta, dependencies: [] }).dependencies, [])
+assert.equal(Model.mergeSnapshot(extended, snapshot), snapshot)
+console.log('Model tests passed')

@@ -1,10 +1,11 @@
-.PHONY: check
+.PHONY: check bench
 
 check:
 	jq -e . manifest.json >/dev/null
 	bash -n bin/panel-resources-collect
 	node tests/model.test.js
 	node tests/collector.test.js
+	bash tests/collector-fields.test.sh
 	node tests/runtime.test.js
 	bash tests/security.test.sh
 	PANEL_RESOURCES_LANG=en bin/panel-resources-collect | jq -e '.language == "en" and ([.metrics[].label] | index("CPU load") != null)' >/dev/null
@@ -16,3 +17,6 @@ check:
 	! rg -q 'sleep 0\.12' bin/panel-resources-collect
 	qmllint BarWidget.qml Panel.qml Service.qml
 	omarchy plugin validate .
+
+bench:
+	node tests/benchmark.js

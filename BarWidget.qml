@@ -12,6 +12,8 @@ BarWidget {
     && typeof bar.shell.serviceFor === "function"
     ? bar.shell.serviceFor(moduleName) : null
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
+  readonly property bool systemTabVisible: opened && panelLoader.item !== null
+    && panelLoader.item.activeTab === "system"
   readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
   property bool panelRequested: false
   readonly property string language: collectorService
@@ -59,8 +61,8 @@ BarWidget {
     var command = metric.kind === "gpu" && collectorService ? collectorService.snapshot.gpuTool : "btop"
     if (command) Quickshell.execDetached(["omarchy-launch-tui", command])
   }
-  onOpenedChanged: {
-    if (collectorService) collectorService.setPanelOpen(root, opened)
+  onSystemTabVisibleChanged: {
+    if (collectorService) collectorService.setPanelOpen(root, systemTabVisible)
   }
   Component.onDestruction: {
     if (collectorService) collectorService.setPanelOpen(root, false)
@@ -102,6 +104,7 @@ BarWidget {
     configureService()
   }
   onCollectorServiceChanged: {
+    if (collectorService && systemTabVisible) collectorService.setPanelOpen(root, true)
     injectPanel()
     configureService()
   }

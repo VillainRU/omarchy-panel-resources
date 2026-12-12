@@ -48,12 +48,14 @@ Item {
   }
 
   function setPanelOpen(owner, opened) {
+    if ((panelOwners.indexOf(owner) !== -1) === opened) return
     var next = panelOwners.filter(function(item) { return item !== owner })
     if (opened) next.push(owner)
     var changed = (next.length > 0) !== (panelOwners.length > 0)
     panelOwners = next
-    updateModels()
-    if (changed) controlTimer.restart()
+    if (!changed) return
+    if (opened) updateModels()
+    controlTimer.restart()
   }
 
   function sendConfiguration() {
@@ -78,8 +80,6 @@ Item {
   readonly property int heartbeatTimeoutMs: Math.max(5000, refreshIntervalMs * 3)
 
   function configure(settings) {
-    enabledSettings = Model.normalizeEnabled(settings && settings.enabledMetrics)
-    updateModels()
     var nextInterval = Model.normalizeRefreshIntervalMs(settings && settings.refreshIntervalSec)
     var nextEnabled = Model.enabledMetricCsv(settings && settings.enabledMetrics)
     if (nextInterval === refreshIntervalMs && nextEnabled === enabledMetricCsv) {
@@ -87,7 +87,11 @@ Item {
       return
     }
     refreshIntervalMs = nextInterval
-    enabledMetricCsv = nextEnabled
+    if (nextEnabled !== enabledMetricCsv) {
+      enabledMetricCsv = nextEnabled
+      enabledSettings = Model.normalizeEnabled(settings && settings.enabledMetrics)
+      updateModels()
+    }
     controlTimer.restart()
   }
 
@@ -130,11 +134,15 @@ Item {
     var parsed = Model.safeSnapshot(value, snapshot)
     if (!parsed.valid) { restartCollector(); return }
     var next = Model.mergeSnapshot(snapshot, parsed)
-    if (JSON.stringify(next) !== JSON.stringify(snapshot)) snapshot = next
+    if (next !== snapshot) {
+      var metricsChanged = next.metrics !== snapshot.metrics
+      snapshot = next
+      if (metricsChanged) updateModels()
+    }
+    // Identical readings still prove the collector is alive.
     lastUpdated = Date.now()
     goodSnapshots++
     if (goodSnapshots >= 3) failures = 0
-    updateModels()
     collectorReceivedSnapshot = true
     errorKey = !snapshot.metrics || snapshot.metrics.length === 0 ? "sensorsNotFound" : ""
     heartbeat.restart()

@@ -53,6 +53,7 @@ declare -a dependencies=()
 declare -A dependency_ids=()
 declare -a cpu_frequency_paths=()
 declare -A metric_metadata=()
+declare -A detail_source=() detail_json=()
 
 if [[ $enabled_filter_set == true && -n $enabled_metrics_csv ]]; then
   IFS=',' read -r -a requested_ids <<< "$enabled_metrics_csv"
@@ -94,6 +95,12 @@ trim_into() {
 
 sanitize_text_into() {
   local output_name=$1 value=${2-} max_length=${3:-64}
+  # Most readings are short, already clean strings. Keep the bounded filter
+  # below for long values, control characters and markup.
+  if (( ${#value} <= max_length )) && [[ $value != *[[:cntrl:]\<\>\&]* ]]; then
+    trim_into "$output_name" "$value"
+    return
+  fi
   local raw_limit=$((max_length * 4)) clean="" char index
   (( ${#value} > raw_limit )) && value=${value:0:raw_limit}
   for ((index = 0; index < ${#value} && ${#clean} < max_length; index++)); do
@@ -136,7 +143,7 @@ metric_requested() {
 add_metric() {
   local id=$1 kind=$2 label=$3 short_label=$4 value=$5 detail=${6-}
   local expected_kind safe_label safe_short safe_value safe_detail
-  local escaped_id escaped_kind escaped_label escaped_short escaped_value escaped_detail item
+  local escaped_label escaped_short escaped_value item
   case "$id" in
     cpu.load|cpu.temp|cpu.power|cpu.frequency|memory.ram|memory.swap|disk.root) expected_kind="system" ;;
     gpu.load|gpu.temp|gpu.edge|gpu.hotspot|gpu.memory_temp|gpu.power|gpu.fan|gpu.frequency|gpu.vram) expected_kind="gpu" ;;
@@ -151,16 +158,20 @@ add_metric() {
     metric_metadata[$id]="\"label\":\"$escaped_label\",\"shortLabel\":\"$escaped_short\""
   fi
   sanitize_text_into safe_value "$value" 16
-  sanitize_text_into safe_detail "$detail" 96
   [[ -n $safe_value ]] || return 0
-  json_escape_into escaped_id "$id"; json_escape_into escaped_kind "$kind"
-  json_escape_into escaped_value "$safe_value"; json_escape_into escaped_detail "$safe_detail"
+  json_escape_into escaped_value "$safe_value"
+  # One bounded entry per allowlisted metric. Capacity/usage details can change.
+  if [[ -z ${detail_json[$id]+x} || ${detail_source[$id]} != "$detail" ]]; then
+    sanitize_text_into safe_detail "$detail" 96
+    json_escape_into "detail_json[$id]" "$safe_detail"
+    detail_source[$id]=${detail:0:384}
+  fi
   if [[ $emit_complete == true || -z ${known_metric_ids[$id]+x} ]]; then
     printf -v item '{"id":"%s","kind":"%s",%s,"value":"%s","detail":"%s"}' \
-      "$escaped_id" "$escaped_kind" "${metric_metadata[$id]}" "$escaped_value" "$escaped_detail"
+      "$id" "$kind" "${metric_metadata[$id]}" "$escaped_value" "${detail_json[$id]}"
     known_metric_ids[$id]=1
   else
-    printf -v item '{"id":"%s","value":"%s","detail":"%s"}' "$escaped_id" "$escaped_value" "$escaped_detail"
+    printf -v item '{"id":"%s","value":"%s","detail":"%s"}' "$id" "$escaped_value" "${detail_json[$id]}"
   fi
   metric_ids[$id]=1
   metrics+=("$item")
@@ -185,7 +196,7 @@ read_cpu_totals_into() {
 }
 
 reset_detection() {
-  metric_metadata=(); known_metric_ids=()
+  metric_metadata=(); known_metric_ids=(); detail_source=(); detail_json=()
   disk_sample_second=-30; disk_cached_value=""; disk_cached_detail=""
   dependencies=(); dependency_ids=(); cpu_frequency_paths=()
   cpu_temp_path=""; cpu_temp_detail=""; cpu_power_path_primary=""; cpu_power_path_secondary=""; cpu_power_detail=""
@@ -412,7 +423,8 @@ collect_snapshot() {
   metrics=(); metric_ids=(); needs_rescan=false
   local cpu_total cpu_idle cpu_delta cpu_idle_delta cpu_usage raw_value secondary_value power_total
   local freq_sum=0 freq_count=0 avg_mhz tenths value_text
-  local mem_total_kib=0 mem_available_kib=0 swap_total_kib=0 swap_free_kib=0 key value
+  local mem_total_kib=-1 mem_available_kib=-1 swap_total_kib=-1 swap_free_kib=-1 key value
+  local want_ram=0 want_swap=0
   local used_kib percent used_text total_text disk_total disk_used disk_available disk_percent
   local gpu_load pwm pwm_max vram_total vram_used
   if metric_requested "cpu.load" "$collect_all" && read_cpu_totals_into cpu_total cpu_idle; then
@@ -451,17 +463,28 @@ collect_snapshot() {
       add_metric "cpu.frequency" "system" "$label_cpu_frequency" "CPU↯" "$value_text" "$detail_cpu_frequency"
     fi
   fi
-  if metric_requested "memory.ram" "$collect_all" || metric_requested "memory.swap" "$collect_all"; then
+  metric_requested "memory.ram" "$collect_all" && want_ram=1
+  metric_requested "memory.swap" "$collect_all" && want_swap=1
+  if (( want_ram || want_swap )); then
+    # Stop once all requested fields are present, independent of kernel ordering.
     while read -r key value _; do
-      case "$key" in MemTotal:) mem_total_kib=$value ;; MemAvailable:) mem_available_kib=$value ;; SwapTotal:) swap_total_kib=$value ;; SwapFree:) swap_free_kib=$value ;; esac
+      case "$key" in
+        MemTotal:) mem_total_kib=$value ;;
+        MemAvailable:) mem_available_kib=$value ;;
+        SwapTotal:) swap_total_kib=$value ;;
+        SwapFree:) swap_free_kib=$value ;;
+        *) continue ;;
+      esac
+      if (( (!want_ram || (mem_total_kib >= 0 && mem_available_kib >= 0)) &&
+            (!want_swap || (swap_total_kib >= 0 && swap_free_kib >= 0)) )); then break; fi
     done < /proc/meminfo
   fi
-  if metric_requested "memory.ram" "$collect_all" && (( mem_total_kib > 0 )); then
+  if (( want_ram && mem_total_kib > 0 && mem_available_kib >= 0 )); then
     used_kib=$((mem_total_kib - mem_available_kib)); percent=$((used_kib * 100 / mem_total_kib))
     format_gib_into used_text "$((used_kib * 1024))"; format_gib_into total_text "$((mem_total_kib * 1024))"
     add_metric "memory.ram" "system" "$label_memory" "RAM" "${percent}%" "$used_text / $total_text"
   fi
-  if metric_requested "memory.swap" "$collect_all" && (( swap_total_kib > 0 )); then
+  if (( want_swap && swap_total_kib > 0 && swap_free_kib >= 0 )); then
     used_kib=$((swap_total_kib - swap_free_kib)); percent=$((used_kib * 100 / swap_total_kib))
     format_gib_into used_text "$((used_kib * 1024))"; format_gib_into total_text "$((swap_total_kib * 1024))"
     add_metric "memory.swap" "system" "$label_swap" "SWP" "${percent}%" "$used_text / $total_text"
@@ -512,7 +535,7 @@ collect_snapshot() {
 emit_snapshot() {
   local complete=$1 metrics_json="" dependencies_json="" payload escaped_language escaped_vendor escaped_tool escaped_name
   if (( ${#metrics[@]} > 0 )); then printf -v metrics_json '%s,' "${metrics[@]}"; metrics_json=${metrics_json%,}; fi
-  if (( ${#dependencies[@]} > 0 )); then printf -v dependencies_json '%s,' "${dependencies[@]}"; dependencies_json=${dependencies_json%,}; fi
+  if [[ $complete == true ]] && (( ${#dependencies[@]} > 0 )); then printf -v dependencies_json '%s,' "${dependencies[@]}"; dependencies_json=${dependencies_json%,}; fi
   json_escape_into escaped_language "$language"; json_escape_into escaped_vendor "$gpu_vendor"
   json_escape_into escaped_tool "$gpu_tool"; json_escape_into escaped_name "$gpu_name"
   local dependency_field="" sampled_csv="" sampled_id
@@ -541,7 +564,7 @@ apply_control() {
   fi
   [[ $command == CONFIG && $next_interval =~ ^[0-9]{4,5}$ && $next_open =~ ^[01]$ && -z ${extra:-} ]] || return
   (( next_interval >= 1000 && next_interval <= 30000 )) || return
-  [[ $next_csv == - || $next_csv =~ ^[a-z.,]+$ ]] || return
+  [[ $next_csv == - || $next_csv =~ ^[a-z_.,]+$ ]] || return
   enabled_metrics=(); enabled_metrics_csv=""; enabled_filter_set=true
   local -a ids=()
   IFS=, read -r -a ids <<< "$next_csv"

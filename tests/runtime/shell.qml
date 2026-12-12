@@ -53,6 +53,9 @@ ShellRoot {
         test.initialPid = service.collectorPid
         service.configure({ refreshIntervalSec: 1 })
         service.setPanelOpen(test, true)
+        service.setPanelOpen(service, true)
+        service.setPanelOpen(test, false)
+        if (!test.check(service.panelOwners.length === 1, "last visible System tab lost")) return
         test.previousUpdate = service.lastUpdated
         test.phase = 1
       } else if (test.phase === 1 && service.lastUpdated > test.previousUpdate) {
@@ -63,7 +66,15 @@ ShellRoot {
       } else if (test.phase === 2 && service.lastUpdated > test.previousUpdate) {
         if (!test.check(service.collectorPid === test.initialPid, "configuration restarted collector")) return
         if (!test.check(test.created === test.initialCreated, "delegates recreated on telemetry")) return
-        service.setPanelOpen(test, false)
+        service.setPanelOpen(service, false)
+        if (!test.check(service.panelOwners.length === 0, "hidden System tab still active")) return
+        var frame = JSON.stringify({ complete: false, language: "en", gpuVendor: "none", metrics: [] })
+        service.captureCollectorOutput(frame)
+        var stable = service.snapshot
+        var received = service.goodSnapshots
+        service.captureCollectorOutput(frame)
+        if (!test.check(service.snapshot === stable && service.goodSnapshots === received + 1,
+                        "unchanged frame: identity or heartbeat")) return
         service.captureCollectorOutput("not-json")
         if (!test.check(service.errorKey === "collectionError", "invalid JSON accepted")) return
         if (!test.check(service.barModel.get(0).metric.value === "—", "old value after error")) return

@@ -6,7 +6,7 @@ Live CPU, memory, disk, AMD, and NVIDIA telemetry for the Omarchy bar — compac
 
 ![Panel Resources panel](preview.png)
 
-**Version:** Omarchy plugin `0.5.0`
+**Version:** Omarchy plugin `0.6.0`
 
 ## English
 
@@ -36,7 +36,7 @@ Click the chip icon to open the panel; right-click it to rescan hardware. The **
 
 Only sensors exposed by the current machine are shown. The interface uses Russian for `ru_*` locales and English otherwise.
 
-Opening the panel refreshes all available metrics; closing it resumes selected-only polling. Disk usage updates every 30 seconds. Settings take effect without restarting the collector, and unavailable readings display **—**.
+All sensors refresh while the **System** tab is visible on any monitor. Closing the last System tab or switching it to **Dependencies** resumes polling only the metrics selected for the bar. Disk usage updates every 30 seconds. Settings take effect without restarting the collector, and unavailable readings display **—**.
 
 ### Update and diagnose
 
@@ -82,7 +82,7 @@ omarchy plugin enable io.github.villainru.panel-resources right
 
 Отображаются только датчики, доступные на текущем компьютере. Для локали `ru_*` используется русский интерфейс, для остальных — английский.
 
-При открытой панели обновляются все доступные показатели, при закрытой — только выбранные. Заполнение диска обновляется раз в 30 секунд. Настройки применяются без перезапуска сборщика; недоступные значения обозначаются **—**.
+Все датчики обновляются, пока вкладка **Система** видна хотя бы на одном мониторе. Если закрыть последнюю такую вкладку или переключиться на **Зависимости**, останутся только выбранные для панели показатели. Заполнение диска обновляется раз в 30 секунд. Настройки применяются без перезапуска сборщика; недоступные значения обозначаются **—**.
 
 ### Обновление и диагностика
 
@@ -100,9 +100,9 @@ omarchy plugin remove io.github.villainru.panel-resources
 
 ## Architecture and privacy / Архитектура и приватность
 
-One shared QML service supervises a persistent collector. Hardware is detected at startup and rescanned after read failures, a manual refresh, or ten minutes. Later samples read only enabled metrics. Telemetry stays local; network access is used only to install or update the plugin and to open fixed dependency links.
+One shared QML service supervises a persistent collector. Hardware is detected at startup and rescanned after read failures, a manual refresh, or ten minutes. Outside the System tab, routine samples read only enabled metrics. Telemetry stays local; network access is used only to install or update the plugin and to open fixed dependency links.
 
-Один общий QML-сервис управляет постоянным сборщиком. Оборудование определяется при запуске и повторно проверяется после ошибок чтения, ручного обновления или через десять минут. Затем опрашиваются только включённые показатели. Телеметрия остаётся локальной; сеть нужна только для установки, обновления и открытия фиксированных ссылок на зависимости.
+Один общий QML-сервис управляет постоянным сборщиком. Оборудование определяется при запуске и повторно проверяется после ошибок чтения, ручного обновления или через десять минут. Когда вкладка «Система» скрыта, при обычном опросе читаются только выбранные показатели. Телеметрия остаётся локальной; сеть нужна только для установки, обновления и открытия фиксированных ссылок на зависимости.
 
 The popup loads on first use. Shared models update rows in place; automatic rescans are limited to once per 30 seconds, and failed collectors retry after 1, 2, 5, then 15 seconds.
 
@@ -112,6 +112,7 @@ The popup loads on first use. Shared models update rows in place; automatic resc
 
 ```bash
 make check   # JSON, Bash, model, security, locale, QML, and Omarchy validation
+make bench   # Optional Linux collector benchmark, three modes, about 36 seconds
 ```
 
 See [AGENTS.md](AGENTS.md) for contributor guidelines.

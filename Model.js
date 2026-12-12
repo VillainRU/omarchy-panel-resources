@@ -292,35 +292,52 @@ function enabledMetricCsv(value) {
   return result.join(",")
 }
 
+function sameMetric(a, b) {
+  return a.id === b.id && a.value === b.value && a.detail === b.detail
+    && a.label === b.label && a.shortLabel === b.shortLabel && a.kind === b.kind
+}
+
 function mergeSnapshot(previous, update) {
   if (!update || update.valid === false) return previous
-  if (!update || update.complete !== false || !previous || !Array.isArray(previous.metrics)) return update
-  var merged = {
-    version: 1,
-    complete: false,
-    language: update.language,
-    gpuVendor: update.gpuVendor,
-    gpuTool: update.gpuTool,
-    gpuName: update.gpuName,
-    metrics: [],
-    dependencies: update.dependencies === null ? previous.dependencies : update.dependencies
-  }
+  if (update.complete !== false || !previous || !Array.isArray(previous.metrics)) return update
+
+  // Partial samples arrive in collector order, which can differ from inventory
+  // order. Copy the list only on the first actual change; retain other rows.
+  var metrics = previous.metrics
   var replacements = {}
   var index
   for (index = 0; index < update.metrics.length; index++) replacements[update.metrics[index].id] = update.metrics[index]
   for (index = 0; index < previous.metrics.length; index++) {
     var oldMetric = previous.metrics[index]
     var replacement = replacements[oldMetric.id]
-    if (!replacement && update.sampled && update.sampled.indexOf(oldMetric.id) !== -1)
-      replacement = Object.assign({}, oldMetric, { value: "—", detail: "" })
-    merged.metrics.push(replacement || oldMetric)
     delete replacements[oldMetric.id]
+    if (!replacement && update.sampled && update.sampled.indexOf(oldMetric.id) !== -1
+        && (oldMetric.value !== "—" || oldMetric.detail !== ""))
+      replacement = Object.assign({}, oldMetric, { value: "—", detail: "" })
+    if (!replacement || sameMetric(oldMetric, replacement)) continue
+    if (metrics === previous.metrics) metrics = metrics.slice()
+    metrics[index] = replacement
   }
   for (index = 0; index < update.metrics.length; index++) {
     var newMetric = update.metrics[index]
-    if (Object.prototype.hasOwnProperty.call(replacements, newMetric.id)) merged.metrics.push(newMetric)
+    if (!Object.prototype.hasOwnProperty.call(replacements, newMetric.id)) continue
+    if (metrics === previous.metrics) metrics = metrics.slice()
+    metrics.push(newMetric)
   }
-  return merged
+  var dependencies = update.dependencies === null ? previous.dependencies : update.dependencies
+  if (metrics === previous.metrics && dependencies === previous.dependencies && previous.complete === false
+      && previous.language === update.language && previous.gpuVendor === update.gpuVendor
+      && previous.gpuTool === update.gpuTool && previous.gpuName === update.gpuName) return previous
+  return {
+    version: 1,
+    complete: false,
+    language: update.language,
+    gpuVendor: update.gpuVendor,
+    gpuTool: update.gpuTool,
+    gpuName: update.gpuName,
+    metrics: metrics,
+    dependencies: dependencies
+  }
 }
 
 // Keep QML delegates alive: insert/remove only for inventory changes, update a
@@ -334,8 +351,7 @@ function syncMetricModel(target, metrics) {
     else {
       if (found !== i) target.move(found, i, 1)
       var old = target.get(i).metric
-      if (old.value !== next.value || old.detail !== next.detail || old.label !== next.label
-          || old.shortLabel !== next.shortLabel || old.kind !== next.kind)
+      if (!sameMetric(old, next))
         target.setProperty(i, "metric", next)
     }
   }
