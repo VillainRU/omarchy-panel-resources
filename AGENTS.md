@@ -26,6 +26,8 @@ Add model assertions for new parsing or UI-data behavior and extend security tes
 
 ## Marketplace preview for every update
 
+Before making a cover, compare the published marketplace version and commit with GitHub and the local manifest. For a new feature release, choose a higher version first. Match the manifest, README, newest changelog entry, badge and verification request. Keep past release notes and benchmarks under their original versions.
+
 Use the previous release's root `preview.png` as the visual reference. Keep a 1536 × 1024 (3:2) landscape PNG with a near-black plum background, subtle dot grid, fine cyan curves at the top left and pink curves at the bottom right.
 
 - Left 55% — vertically center a hot-pink rectangular badge with bold black monospace `UPDATE v<version>` above a large white sans-serif title split across two lines, “Panel” then “Resources”. Read the version from `jq -r .version manifest.json`.

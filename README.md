@@ -6,7 +6,7 @@ Live CPU, memory, disk, AMD, and NVIDIA telemetry for the Omarchy bar — compac
 
 ![Panel Resources panel](preview.png)
 
-**Version:** Omarchy plugin `0.6.0`
+**Version:** Omarchy plugin `0.7.0`
 
 ## English
 
