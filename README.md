@@ -32,7 +32,9 @@ omarchy plugin enable io.github.villainru.panel-resources right
 
 ### Use and configure
 
-Click the chip icon to open the panel; right-click it to rescan hardware. The **System** tab controls visible metrics, while **Dependencies** reports available drivers and optional monitors. The refresh interval is configurable from 1 to 30 seconds and defaults to 2 seconds. The active underline spans the full widget width.
+Click the gauge icon to open the panel or right-click it to rescan hardware. While the panel is open, the bar highlights the readings and underlines the entire widget.
+
+The **System** tab shows CPU, RAM and GPU usage when available. Hover over a row for sensor details and use its switch to show the reading on the bar. **Dependencies** lists drivers and optional monitors. The refresh interval ranges from 1 to 30 seconds and defaults to 2 seconds.
 
 Only sensors exposed by the current machine are shown. The interface uses Russian for `ru_*` locales and English otherwise.
 
@@ -78,7 +80,9 @@ omarchy plugin enable io.github.villainru.panel-resources right
 
 ### Использование и настройка
 
-Нажмите на значок микросхемы, чтобы открыть панель; правая кнопка запускает повторное обнаружение оборудования. На вкладке **Система** выбираются показатели, а вкладка **Зависимости** показывает доступные драйверы и дополнительные мониторы. Интервал обновления настраивается от 1 до 30 секунд, значение по умолчанию — 2 секунды. Активное подчёркивание занимает всю ширину виджета.
+Нажмите на значок спидометра, чтобы открыть окно, или щёлкните по нему правой кнопкой для повторного поиска оборудования. Пока окно открыто, значения на панели подсвечены, а подчёркивание занимает всю ширину виджета.
+
+На вкладке **Система** видна загрузка CPU, RAM и GPU при наличии соответствующих датчиков. Наведите курсор на строку для подробностей и включите переключатель, чтобы вывести показатель на панель. Вкладка **Зависимости** показывает драйверы и дополнительные мониторы. Интервал обновления настраивается от 1 до 30 секунд, по умолчанию — 2 секунды.
 
 Отображаются только датчики, доступные на текущем компьютере. Для локали `ru_*` используется русский интерфейс, для остальных — английский.
 

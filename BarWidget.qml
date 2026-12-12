@@ -27,6 +27,19 @@ BarWidget {
       collectorService.configure(settings || ({}))
   }
 
+  // Keep the text label for sensors that share a unit or a device.
+  function metricGlyph(id) {
+    switch (id) {
+      case "cpu.load": return ""
+      case "memory.ram": return ""
+      case "disk.root": return "󰋊"
+      case "gpu.load": return "󰢮"
+      case "gpu.hotspot": return "󰈸"
+      case "gpu.fan": return "󰈐"
+      default: return ""
+    }
+  }
+
   function metricTooltip(metric) {
     var label = Model.sanitizeText(metric.label, 64)
     var value = Model.sanitizeText(metric.value, 16)
@@ -81,8 +94,7 @@ BarWidget {
     readonly property int inset: Style.space(2)
 
     visible: root.opened
-    opacity: 0.9
-    color: Color.accent
+    color: menuButton.activeColor
     radius: Math.min(width, height) / 2
     width: root.vertical ? Style.space(2) : root.width
     height: root.vertical ? root.height : Style.space(2)
@@ -122,15 +134,17 @@ BarWidget {
     }
   }
 
-  Row {
+  Grid {
     id: metricsRow
     anchors.centerIn: parent
-    spacing: Style.space(1)
+    columns: root.vertical ? 1 : -1
+    rows: root.vertical ? -1 : 1
+    spacing: 0
 
     BarIconButton {
       id: menuButton
       bar: root.bar
-      text: "󰍛"
+      text: "󰓅"
       active: root.opened
       tooltipText: "Panel Resources — " + root.textFor("chooseMetrics")
       onPressed: function(button) {
@@ -151,44 +165,57 @@ BarWidget {
         labelVisible: false
         tooltipText: root.metricTooltip(metric)
         fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-        fontSize: Style.font.body
-        horizontalMargin: 5
-        verticalPadding: 8.75
-        fixedWidth: metricContent.implicitWidth + scaledHorizontalMargin * 2
-
-        TextMetrics {
-          id: metricNameMetrics
-          font.family: metricButton.fontFamily
-          font.pixelSize: Style.font.caption
-          text: metricButton.metric.shortLabel
-        }
+        fontSize: Style.font.subtitle
+        readonly property string glyph: root.metricGlyph(metric.id)
+        readonly property color ink: root.opened ? activeColor : foreground
+        horizontalMargin: 6
+        fixedWidth: vertical ? barSize : slotLength
+        fixedHeight: vertical ? slotLength : barSize
+        readonly property int slotLength: Math.ceil(metricContent.implicitWidth + scaledHorizontalMargin * 2)
 
         TextMetrics {
           id: metricValueSlotMetrics
           font.family: metricButton.fontFamily
           font.pixelSize: metricButton.fontSize
+          font.bold: true
           text: Model.metricValueTemplate(metricButton.metric.id)
         }
 
         Item {
           id: metricContent
           anchors.centerIn: parent
-          implicitWidth: metricNameMetrics.advanceWidth
-            + Style.space(3)
-            + metricValueSlotMetrics.advanceWidth
-          implicitHeight: metricValue.implicitHeight
+          rotation: root.vertical ? (root.bar.position === "left" ? -90 : 90) : 0
+          scale: metricButton.pressScale
+          implicitWidth: metricName.width + Style.space(3) + Math.ceil(metricValueSlotMetrics.advanceWidth)
+          implicitHeight: Math.max(metricName.implicitHeight, metricValue.implicitHeight)
           width: implicitWidth
           height: implicitHeight
+
+          Rectangle {
+            anchors.centerIn: parent
+            width: parent.width + Style.space(8)
+            height: Math.min(metricButton.barSize - Style.space(6), parent.height + Style.space(4))
+            radius: Math.min(Style.space(4), Style.cornerRadius)
+            color: Util.alpha(metricButton.ink, 0.075)
+            Rectangle {
+              anchors.fill: parent
+              radius: parent.radius
+              visible: metricButton.tooltipHovered
+              color: Style.hoverFillFor(metricButton.foreground, metricButton.activeColor)
+            }
+          }
 
           Text {
             id: metricName
             anchors.left: parent.left
-            anchors.baseline: metricValue.baseline
-            text: metricButton.metric.shortLabel
+            anchors.verticalCenter: parent.verticalCenter
+            width: metricButton.glyph ? Style.space(17) : implicitWidth
+            horizontalAlignment: Text.AlignHCenter
+            text: metricButton.glyph || metricButton.metric.shortLabel
             textFormat: Text.PlainText
             color: metricButton.foreground
             font.family: metricButton.fontFamily
-            font.pixelSize: Style.font.caption
+            font.pixelSize: metricButton.glyph ? Style.space(14) : Style.font.caption
             renderType: Text.NativeRendering
           }
 
@@ -196,9 +223,15 @@ BarWidget {
             id: metricValue
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
+            width: Math.ceil(metricValueSlotMetrics.advanceWidth)
+            horizontalAlignment: Text.AlignRight
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: Style.font.caption
+            elide: Text.ElideRight
             text: metricButton.metric.value
             textFormat: Text.PlainText
-            color: metricButton.foreground
+            color: metricButton.ink
+            font.bold: true
             font.family: metricButton.fontFamily
             font.pixelSize: metricButton.fontSize
             renderType: Text.NativeRendering

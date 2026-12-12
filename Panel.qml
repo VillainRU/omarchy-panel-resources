@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -94,17 +95,207 @@ Panel {
     Quickshell.execDetached(["omarchy-launch-browser", info.url])
   }
 
-  function gpuSectionTitle() {
-    var title = textFor("graphicsCard").toUpperCase()
-    if (snapshot.gpuVendor === "amd") return title + " · AMD · AMDGPU_TOP"
-    if (snapshot.gpuVendor === "nvidia") return title + " · NVIDIA · NVTOP"
-    return title
-  }
+  readonly property color ink: Commons.Color.popups.text
+  readonly property color accent: Commons.Color.accent
+  readonly property color selectionInk: Style.selectedStateColor(ink, accent)
+  // Some themes use the same foreground for selected and ordinary controls.
+  readonly property color enabledInk: Qt.colorEqual(selectionInk, ink) ? accent : selectionInk
+  readonly property string family: bar ? bar.fontFamily : Style.font.family
 
   onSettingsChanged: syncEnabledFromSettings()
+  Component.onCompleted: syncEnabledFromSettings()
+  onActiveTabChanged: scroll.contentY = 0
 
-  Component.onCompleted: {
-    syncEnabledFromSettings()
+  component Label: Text {
+    textFormat: Text.PlainText
+    font.family: root.family
+    font.pixelSize: Style.font.body
+    color: root.ink
+    elide: Text.ElideRight
+  }
+
+  component Gauge: Rectangle {
+    id: gauge
+    required property string sensor
+    required property string title
+    required property string glyph
+    readonly property var reading: Model.metricById(root.metrics, sensor)
+    readonly property real percent: reading && /^\d+(\.\d+)?%$/.test(reading.value)
+      ? Math.min(100, parseFloat(reading.value)) : 0
+    visible: reading !== null
+    width: Math.floor((overview.width - (overview.visibleChildren.length - 1) * overview.spacing)
+      / Math.max(1, overview.visibleChildren.length))
+    height: Style.space(75)
+    color: Util.alpha(root.ink, 0.075)
+    radius: Style.cornerRadius
+
+    Row {
+      x: Style.space(11)
+      y: Style.space(7)
+      spacing: Style.space(6)
+      Label { text: gauge.glyph; font.pixelSize: Style.font.title }
+      Label {
+        text: gauge.title
+        anchors.verticalCenter: parent.verticalCenter
+        font.bold: true
+        font.pixelSize: Style.font.caption
+        font.letterSpacing: Style.space(1)
+      }
+    }
+
+    Label {
+      x: Style.space(10)
+      y: Style.space(25)
+      width: parent.width - 2 * x
+      text: gauge.reading ? gauge.reading.value : "—"
+      font.pixelSize: Style.space(23)
+      font.bold: true
+      fontSizeMode: Text.HorizontalFit
+      color: root.accent
+    }
+
+    Rectangle {
+      x: Style.space(11)
+      width: parent.width - 2 * x
+      height: Style.space(4)
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: Style.space(10)
+      color: Util.alpha(root.ink, 0.16)
+      Rectangle {
+        width: Math.round(parent.width * gauge.percent / 100)
+        height: parent.height
+        color: root.accent
+      }
+    }
+  }
+
+  component SensorGroup: Column {
+    id: group
+    required property var readings
+    required property string title
+    required property string monitor
+    visible: !!readings && readings.count > 0
+    width: parent.width
+
+    Item {
+      width: parent.width
+      height: Style.space(32)
+      Label {
+        id: heading
+        anchors.verticalCenter: parent.verticalCenter
+        text: group.title
+        font.bold: true
+        font.pixelSize: Style.font.subtitle
+      }
+      Label {
+        anchors.left: heading.right
+        anchors.leftMargin: Style.space(9)
+        anchors.right: barCaption.left
+        anchors.verticalCenter: parent.verticalCenter
+        text: group.monitor
+        font.pixelSize: Style.font.caption
+        opacity: 0.75
+      }
+      Label {
+        id: barCaption
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        text: root.textFor("barColumn")
+        font.pixelSize: Style.font.caption
+        opacity: 0.8
+      }
+      Rectangle {
+        width: parent.width
+        height: 1
+        color: Util.alpha(root.ink, 0.22)
+        anchors.bottom: parent.bottom
+      }
+    }
+
+    Repeater {
+      model: group.readings
+      delegate: Rectangle {
+        id: row
+        required property var metric
+        readonly property bool chosen: root.isMetricEnabled(metric.id)
+        width: group.width
+        height: Style.space(29)
+        radius: Style.cornerRadius
+        color: hover.hovered ? Style.hoverFillFor(root.ink, root.accent) : "transparent"
+
+        HoverHandler { id: hover }
+        PanelToolTip {
+          visible: hover.hovered && !pin.containsMouse && row.metric.detail !== ""
+          text: Model.sanitizeText(row.metric.label, 64) + "\n" + Model.sanitizeText(row.metric.detail, 96)
+        }
+
+        Label {
+          id: nameLabel
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(implicitWidth, Math.max(0, reading.x - Style.space(8)))
+          text: row.metric.label
+          color: row.chosen ? root.enabledInk : root.ink
+        }
+
+        Label {
+          anchors.left: nameLabel.right
+          anchors.leftMargin: Style.space(10)
+          anchors.right: reading.left
+          anchors.rightMargin: Style.space(8)
+          anchors.verticalCenter: parent.verticalCenter
+          visible: width >= implicitWidth
+          text: /^(memory\.|disk\.|gpu\.vram$)/.test(row.metric.id) ? row.metric.detail : ""
+          opacity: 0.78
+          font.pixelSize: Style.font.caption
+        }
+
+        Label {
+          id: reading
+          anchors.right: pin.left
+          anchors.rightMargin: Style.space(13)
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(implicitWidth, parent.width * 0.32)
+          text: row.metric.value
+          color: nameLabel.color
+          font.bold: row.chosen
+          horizontalAlignment: Text.AlignRight
+        }
+
+        ToggleSwitch {
+          id: pin
+          anchors.verticalCenter: parent.verticalCenter
+          anchors.right: parent.right
+          trackHeight: Style.space(14)
+          cursorPad: Style.space(5)
+          checked: row.chosen
+          foreground: root.ink
+          onToggled: root.toggleMetric(row.metric.id)
+          PanelToolTip {
+            visible: pin.containsMouse
+            text: root.textFor(pin.checked ? "removeFromBar" : "showOnBar")
+          }
+        }
+      }
+    }
+  }
+
+  component PageTab: Button {
+    required property string page
+    text: root.textFor(page)
+    selected: root.activeTab === page
+    fontFamily: root.family
+    foreground: root.ink
+    horizontalPadding: Style.space(10)
+    verticalPadding: Style.space(5)
+    onClicked: root.activeTab = page
+    Rectangle {
+      anchors.bottom: parent.bottom
+      height: Style.space(2)
+      width: parent.width
+      color: root.selectionInk
+      visible: parent.selected
+    }
   }
 
   KeyboardPanel {
@@ -114,8 +305,8 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: popup.fittedContentWidth(Style.space(430))
-    contentHeight: popup.fittedContentHeight(contentColumn.implicitHeight, Style.space(680))
+    contentWidth: popup.fittedContentWidth(Style.space(448))
+    contentHeight: popup.fittedContentHeight(header.height + contentColumn.implicitHeight, Style.space(760))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -123,8 +314,51 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
+      Column {
+        id: header
+        width: parent.width
+        spacing: Style.space(8)
+        bottomPadding: Style.space(9)
+        Item {
+          width: parent.width
+          height: Math.max(refreshButton.implicitHeight, Style.space(28))
+          Row {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(10)
+            Label {
+              text: "󰍛"
+              font.pixelSize: Style.space(20)
+              color: root.accent
+            }
+            Label {
+              text: "Panel Resources"
+              anchors.verticalCenter: parent.verticalCenter
+              font.pixelSize: Style.space(17)
+              font.bold: true
+            }
+          }
+          Button {
+            id: refreshButton
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            iconText: "󰑐"
+            tooltipText: root.textFor("refreshSensors")
+            foreground: root.ink
+            onClicked: root.refresh()
+          }
+        }
+        Row {
+          spacing: Style.space(4)
+          PageTab { page: "system" }
+          PageTab { page: "dependencies" }
+        }
+      }
+
       Flickable {
-        anchors.fill: parent
+        id: scroll
+        anchors.top: header.bottom
+        anchors.bottom: parent.bottom
+        width: parent.width
         contentWidth: width
         contentHeight: contentColumn.implicitHeight
         clip: true
@@ -134,355 +368,115 @@ Panel {
         Column {
           id: contentColumn
           width: parent.width
-          spacing: Style.space(10)
+          spacing: Style.space(8)
 
-          Item {
+          Label {
             width: parent.width
-            implicitHeight: Math.max(titleBlock.implicitHeight, refreshButton.implicitHeight)
-
-            Column {
-              id: titleBlock
-              anchors.left: parent.left
-              anchors.right: refreshButton.left
-              anchors.rightMargin: Style.space(10)
-              anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(2)
-
-              Text {
-                text: "Panel Resources"
-                textFormat: Text.PlainText
-                color: root.barForeground
-                font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-              }
-
-              Row {
-                spacing: Style.space(4)
-
-                Button {
-                  text: root.textFor("system")
-                  selected: root.activeTab === "system"
-                  foreground: root.barForeground
-                  fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-                  fontSize: Style.font.caption
-                  horizontalPadding: Style.space(6)
-                  verticalPadding: Style.space(2)
-                  onClicked: root.activeTab = "system"
-                }
-
-                Button {
-                  text: root.textFor("dependencies")
-                  selected: root.activeTab === "dependencies"
-                  foreground: root.barForeground
-                  fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-                  fontSize: Style.font.caption
-                  horizontalPadding: Style.space(6)
-                  verticalPadding: Style.space(2)
-                  onClicked: root.activeTab = "dependencies"
-                }
-              }
-            }
-
-            Button {
-              id: refreshButton
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              iconText: "󰑐"
-              tooltipText: root.textFor("refreshSensors")
-              foreground: root.barForeground
-              onClicked: root.refresh()
-            }
+            visible: root.errorText !== ""
+            text: root.errorText
+            color: Commons.Color.urgent
+            wrapMode: Text.Wrap
           }
 
           Column {
-            id: systemTabContent
             visible: root.activeTab === "system"
             width: parent.width
-            spacing: Style.space(10)
+            spacing: Style.space(6)
 
-          Text {
-            visible: root.errorText !== ""
-            width: parent.width
-            text: root.errorText
-            textFormat: Text.PlainText
-            color: Color.urgent
-            font.family: root.bar ? root.bar.fontFamily : Style.font.family
-            font.pixelSize: Style.font.body
-            wrapMode: Text.Wrap
-          }
-
-          PanelSeparator { visible: root.systemMetrics && root.systemMetrics.count > 0 }
-          PanelSectionHeader {
-            visible: root.systemMetrics && root.systemMetrics.count > 0
-            text: root.textFor("system").toUpperCase() + " · BTOP"
-            foreground: root.barForeground
-            fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-          }
-
-          Repeater {
-            model: root.systemMetrics
-            delegate: Item {
-              id: systemMetricRow
-              required property var metric
-
-              width: contentColumn.width
-              implicitHeight: Math.max(systemLabels.implicitHeight, systemValue.implicitHeight, systemToggle.implicitHeight)
-
-              Column {
-                id: systemLabels
-                anchors.left: parent.left
-                anchors.right: systemValue.left
-                anchors.rightMargin: Style.space(12)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Style.space(1)
-
-                Text {
-                  width: parent.width
-                  text: systemMetricRow.metric.label
-                  textFormat: Text.PlainText
-                  color: root.barForeground
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: Style.font.body
-                  elide: Text.ElideRight
-                }
-
-                Text {
-                  width: parent.width
-                  visible: systemMetricRow.metric.detail !== ""
-                  text: systemMetricRow.metric.detail
-                  textFormat: Text.PlainText
-                  color: Qt.darker(root.barForeground, 1.4)
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: Style.font.caption
-                  elide: Text.ElideRight
-                }
-              }
-
-              Text {
-                id: systemValue
-                anchors.right: systemToggle.left
-                anchors.rightMargin: Style.space(10)
-                anchors.verticalCenter: parent.verticalCenter
-                text: systemMetricRow.metric.value
-                textFormat: Text.PlainText
-                color: Color.accent
-                font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                font.pixelSize: Style.font.body
-                font.bold: true
-              }
-
-              ToggleSwitch {
-                id: systemToggle
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                checked: root.isMetricEnabled(systemMetricRow.metric.id)
-                foreground: root.barForeground
-                onToggled: root.toggleMetric(systemMetricRow.metric.id)
-
-                PanelToolTip {
-                  visible: systemToggle.containsMouse
-                  text: systemToggle.checked
-                    ? root.textFor("removeFromBar")
-                    : root.textFor("showOnBar")
-                  fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-                }
-              }
+            Row {
+              id: overview
+              width: parent.width
+              spacing: Style.space(8)
+              Gauge { sensor: "cpu.load"; title: "CPU"; glyph: "" }
+              Gauge { sensor: "memory.ram"; title: "RAM"; glyph: "" }
+              Gauge { sensor: "gpu.load"; title: "GPU"; glyph: "󰢮" }
             }
-          }
 
-          PanelSeparator { visible: root.gpuMetrics && root.gpuMetrics.count > 0 }
-          PanelSectionHeader {
-            visible: root.gpuMetrics && root.gpuMetrics.count > 0
-            text: root.gpuSectionTitle()
-            foreground: root.barForeground
-            fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-          }
-
-          Repeater {
-            model: root.gpuMetrics
-            delegate: Item {
-              id: gpuMetricRow
-              required property var metric
-
-              width: contentColumn.width
-              implicitHeight: Math.max(gpuLabels.implicitHeight, gpuValue.implicitHeight, gpuToggle.implicitHeight)
-
-              Column {
-                id: gpuLabels
-                anchors.left: parent.left
-                anchors.right: gpuValue.left
-                anchors.rightMargin: Style.space(12)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Style.space(1)
-
-                Text {
-                  width: parent.width
-                  text: gpuMetricRow.metric.label
-                  textFormat: Text.PlainText
-                  color: root.barForeground
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: Style.font.body
-                  elide: Text.ElideRight
-                }
-
-                Text {
-                  width: parent.width
-                  visible: gpuMetricRow.metric.detail !== ""
-                  text: gpuMetricRow.metric.detail
-                  textFormat: Text.PlainText
-                  color: Qt.darker(root.barForeground, 1.4)
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: Style.font.caption
-                  elide: Text.ElideRight
-                }
-              }
-
-              Text {
-                id: gpuValue
-                anchors.right: gpuToggle.left
-                anchors.rightMargin: Style.space(10)
-                anchors.verticalCenter: parent.verticalCenter
-                text: gpuMetricRow.metric.value
-                textFormat: Text.PlainText
-                color: Color.accent
-                font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                font.pixelSize: Style.font.body
-                font.bold: true
-              }
-
-              ToggleSwitch {
-                id: gpuToggle
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                checked: root.isMetricEnabled(gpuMetricRow.metric.id)
-                foreground: root.barForeground
-                onToggled: root.toggleMetric(gpuMetricRow.metric.id)
-
-                PanelToolTip {
-                  visible: gpuToggle.containsMouse
-                  text: gpuToggle.checked
-                    ? root.textFor("removeFromBar")
-                    : root.textFor("showOnBar")
-                  fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-                }
-              }
+            SensorGroup {
+              title: root.textFor("system")
+              readings: root.systemMetrics
+              monitor: "btop"
             }
-          }
-
-          PanelSeparator { visible: root.metrics.length > 0 }
-
-          Text {
-            visible: root.metrics.length > 0
-            width: parent.width
-            text: root.textFor("selectorHint")
-            textFormat: Text.PlainText
-            color: Qt.darker(root.barForeground, 1.4)
-            font.family: root.bar ? root.bar.fontFamily : Style.font.family
-            font.pixelSize: Style.font.caption
-            wrapMode: Text.Wrap
-          }
+            SensorGroup {
+              title: root.textFor("graphicsCard")
+              readings: root.gpuMetrics
+              monitor: [root.snapshot.gpuVendor === "none" ? "" : root.snapshot.gpuVendor.toUpperCase(),
+                root.snapshot.gpuTool].filter(Boolean).join(" · ")
+            }
           }
 
           Column {
-            id: dependenciesTabContent
             visible: root.activeTab === "dependencies"
             width: parent.width
-            spacing: Style.space(10)
-
-            PanelSeparator { visible: root.dependencies.length > 0 }
-
+            spacing: Style.space(5)
             Repeater {
               model: root.dependencies
-              delegate: Item {
-                id: dependencyRow
-                property var dependency: modelData
-                property var info: Model.dependencyInfo(dependency.id) || ({
-                  name: dependency.id,
-                  descriptionKey: "",
-                  url: ""
-                })
-
-                width: dependenciesTabContent.width
-                implicitHeight: Math.max(dependencyLabels.implicitHeight, dependencyStatus.implicitHeight, dependencyPageButton.implicitHeight)
+              delegate: Rectangle {
+                id: dep
+                required property var modelData
+                readonly property var info: Model.dependencyInfo(modelData.id)
+                width: contentColumn.width
+                implicitHeight: labels.implicitHeight + Style.space(20)
+                radius: Style.cornerRadius
+                color: Util.alpha(root.ink, 0.065)
 
                 Column {
-                  id: dependencyLabels
-                  anchors.left: parent.left
-                  anchors.right: dependencyStatus.left
-                  anchors.rightMargin: Style.space(12)
+                  id: labels
+                  x: Style.space(10)
+                  width: parent.width - 2 * x
                   anchors.verticalCenter: parent.verticalCenter
-                  spacing: Style.space(1)
-
-                  Text {
+                  spacing: Style.space(5)
+                  Item {
                     width: parent.width
-                    text: dependencyRow.info.name
-                    textFormat: Text.PlainText
-                    color: root.barForeground
-                    font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                    font.pixelSize: Style.font.body
-                    font.bold: true
-                    elide: Text.ElideRight
+                    height: link.implicitHeight
+                    Label {
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: Math.max(0, status.x - Style.space(6))
+                      text: dep.info.name
+                      font.bold: true
+                    }
+                    Label {
+                      id: status
+                      anchors.right: link.left
+                      anchors.rightMargin: Style.space(8)
+                      anchors.verticalCenter: parent.verticalCenter
+                      text: (dep.modelData.installed ? "✓ " : "× ")
+                        + root.textFor(dep.modelData.installed ? "installed" : "notInstalled")
+                      color: dep.modelData.installed ? root.ink : Commons.Color.urgent
+                      font.pixelSize: Style.font.caption
+                    }
+                    Button {
+                      id: link
+                      anchors.right: parent.right
+                      text: "GitHub ↗"
+                      fontSize: Style.font.caption
+                      foreground: root.accent
+                      horizontalPadding: Style.space(5)
+                      verticalPadding: Style.space(2)
+                      onClicked: root.openDependencyPage(dep.modelData.id)
+                    }
                   }
-
-                  Text {
+                  Label {
                     width: parent.width
-                    text: root.textFor(dependencyRow.info.descriptionKey)
-                    textFormat: Text.PlainText
-                    color: Qt.darker(root.barForeground, 1.4)
-                    font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                    font.pixelSize: Style.font.caption
-                    elide: Text.ElideRight
+                    text: root.textFor(dep.info.descriptionKey)
+                    opacity: 0.82
+                    font.pixelSize: Style.font.bodySmall
+                    wrapMode: Text.Wrap
                   }
-                }
-
-                Text {
-                  id: dependencyStatus
-                  anchors.right: dependencyPageButton.left
-                  anchors.rightMargin: Style.space(8)
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: dependencyRow.dependency.installed
-                    ? root.textFor("installed")
-                    : root.textFor("notInstalled")
-                  textFormat: Text.PlainText
-                  color: dependencyRow.dependency.installed ? "#55c878" : Color.urgent
-                  font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                  font.pixelSize: Style.font.caption
-                  font.bold: true
-                }
-
-                Button {
-                  id: dependencyPageButton
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: root.textFor("openGithub")
-                  tooltipText: root.textFor("dependencyHint")
-                  foreground: root.barForeground
-                  fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-                  fontSize: Style.font.caption
-                  horizontalPadding: Style.space(7)
-                  verticalPadding: Style.space(3)
-                  bordered: true
-                  onClicked: root.openDependencyPage(dependencyRow.dependency.id)
                 }
               }
             }
+          }
 
-            PanelSeparator { visible: root.dependencies.length > 0 }
-
-            Text {
-              width: parent.width
-              text: root.textFor("dependencyHint")
-              textFormat: Text.PlainText
-              color: Qt.darker(root.barForeground, 1.4)
-              font.family: root.bar ? root.bar.fontFamily : Style.font.family
-              font.pixelSize: Style.font.caption
-              wrapMode: Text.Wrap
-            }
+          Label {
+            width: parent.width
+            text: root.textFor(root.activeTab === "system" ? "selectorHint" : "dependencyHint")
+            font.pixelSize: Style.font.bodySmall
+            opacity: 0.8
+            wrapMode: Text.Wrap
           }
         }
       }
     }
   }
-
 }

@@ -24,6 +24,14 @@ Use two-space indentation in QML, JavaScript, and Bash. Follow existing semicolo
 
 Add model assertions for new parsing or UI-data behavior and extend security tests whenever collectors, commands, URLs, or rendering boundaries change. Preserve the 8 KiB payload ceiling, metric/dependency count limits, fixed field lengths, allowlisted IDs, and `Text.PlainText` rendering. There is no numeric coverage target; regressions must receive focused tests.
 
+## Marketplace preview for every update
+
+Use the previous release's root `preview.png` as the visual reference. Keep a 1536 × 1024 (3:2) landscape PNG with a near-black plum background, subtle dot grid, fine cyan curves at the top left and pink curves at the bottom right.
+
+- Left 55% — vertically center a hot-pink rectangular badge with bold black monospace `UPDATE v<version>` above a large white sans-serif title split across two lines, “Panel” then “Resources”. Read the version from `jq -r .version manifest.json`.
+- Right 45% — set a pink, widely spaced `SETTINGS OPEN` heading above one complete English screenshot. Render the current plugin with `PANEL_RESOURCES_LANG=en` and the System tab open. Include the highlighted bar immediately above the popup, all readings, switches and footer. Keep the cyan and pink palette, original proportions and legible text.
+- Omit the DEFAULT block, standalone ACTIVE strip, unrelated desktop content and extra captions. Check the finished image against the screenshot for accurate icons, values, units and selection states. Check the badge against the manifest and verify the README preview at thumbnail size.
+
 ## Commit & Pull Request Guidelines
 
 History uses short, imperative subjects such as `Add dependencies tab` and `Bound telemetry collection and rendering`. Keep each commit focused. Pull requests should explain user-visible behavior, list validation performed, note hardware-specific assumptions, and include an updated screenshot for UI changes. Update `manifest.json` version and `README.md` when release behavior or dependencies change; never commit credentials, generated telemetry, or machine-specific paths.

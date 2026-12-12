@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.6.0 — Lower CPU usage and reliable VRAM temperature selection
+## 0.6.0 — Panel redesign and collector improvements
 
 ### English
+
+- Added fixed-width bar readings with icons, theme-aware highlights and a
+  full-width underline while settings are open. Click the gauge to configure.
+- Added CPU, RAM and GPU usage gauges, compact sensor rows with hover details,
+  and a redesigned Dependencies tab.
 
 - Fixed a bug where selecting AMD VRAM temperature could leave all sensors
   polling after the popup closed. Changes now apply without a restart.
@@ -15,6 +20,12 @@
   Existing settings, refresh intervals and dependencies stay the same.
 
 ### Русский
+
+- На панели появились значки и поля фиксированной ширины. Пока настройки
+  открыты, значения подсвечены цветом темы, а виджет подчёркнут по всей ширине.
+  Настройки открываются по нажатию на спидометр.
+- Добавлены шкалы загрузки CPU, RAM и GPU, компактные строки датчиков
+  с подсказками при наведении. Обновлена вкладка «Зависимости».
 
 - Исправлена ошибка: при выборе температуры видеопамяти AMD после закрытия
   окна мог продолжаться опрос всех датчиков. Перезапуск не нужен.
